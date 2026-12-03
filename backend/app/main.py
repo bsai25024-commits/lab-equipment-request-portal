@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from app.responses import error_response, success_response
-from app.routers import system
+from app.routers import auth, system
 
 logging.basicConfig(
     level=logging.INFO,
@@ -84,6 +84,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 
 
 app.include_router(system.router)
+app.include_router(auth.router)
 
 
 @app.get("/api/v1/ping")
