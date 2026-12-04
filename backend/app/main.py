@@ -1,4 +1,4 @@
-import logging
+﻿import logging
 import time
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -20,11 +20,7 @@ app = FastAPI(
 
 app.add_middleware(
     CORSMiddleware,
-    allow_origins=[
-        "http://localhost:3000",
-        "http://127.0.0.1:3000",
-        "http://127.0.0.1:8000",
-    ],
+    allow_origin_regex=".*",
     allow_credentials=True,
     allow_methods=["*"],
     allow_headers=["*"],
@@ -86,6 +82,7 @@ async def unhandled_exception_handler(request: Request, exc: Exception):
 app.include_router(system.router)
 app.include_router(auth.router)
 app.include_router(requests.router)
+
 
 @app.get("/api/v1/ping")
 def ping():

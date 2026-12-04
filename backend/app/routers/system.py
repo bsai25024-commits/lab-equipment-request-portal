@@ -1,4 +1,4 @@
-import socket
+﻿import socket
 from fastapi import APIRouter, Request
 from app.config import settings
 from app.database import check_db_connection
@@ -24,11 +24,12 @@ def health_check():
 @router.get("/whoami")
 def whoami(request: Request):
     client_ip = request.client.host if request.client else "unknown"
-    is_local = client_ip in ("127.0.0.1", "::1", "localhost")
+    is_local = client_ip in ("127.0.0.1", "::1", "localhost", settings.SERVER_IP)
     return success_response(
         message="Client network identity",
         data={
             "client_ip": client_ip,
+            "server_ip": settings.SERVER_IP,
             "access_type": "local" if is_local else "remote",
             "server_hostname": socket.gethostname(),
         },

@@ -1,9 +1,15 @@
-from fastapi import APIRouter, Depends, HTTPException, status
+﻿from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
+from app.config import settings
 from app.dependencies import get_current_user, get_db, require_admin
 from app.models import User
 from app.responses import success_response
-from app.schemas import UserLoginRequest, UserOut, UserRegisterRequest
+from app.schemas import (
+    ChangePasswordRequest,
+    UserLoginRequest,
+    UserOut,
+    UserRegisterRequest,
+)
 from app.security import create_access_token, hash_password, verify_password
 
 router = APIRouter(prefix="/api/v1", tags=["Authentication & Users"])
@@ -36,7 +42,10 @@ def register_user(payload: UserRegisterRequest, db: Session = Depends(get_db)):
 
 
 @router.post("/auth/login")
-def login_user(payload: UserLoginRequest, db: Session = Depends(get_db)):
+def login_user(
+    payload: UserLoginRequest,
+    db: Session = Depends(get_db),
+):
     user = db.query(User).filter(User.email == payload.email).first()
     if not user or not verify_password(payload.password, user.hashed_password):
         raise HTTPException(
@@ -46,7 +55,7 @@ def login_user(payload: UserLoginRequest, db: Session = Depends(get_db)):
 
     access_token = create_access_token(data={"sub": str(user.id), "role": user.role})
 
-    return success_response(
+    resp = success_response(
         message="Login successful",
         data={
             "access_token": access_token,
@@ -54,6 +63,44 @@ def login_user(payload: UserLoginRequest, db: Session = Depends(get_db)):
             "user": UserOut.model_validate(user).model_dump(mode="json"),
         },
     )
+    resp.set_cookie(
+        key="token",
+        value=access_token,
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite="strict",
+        max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
+    )
+    return resp
+
+
+@router.post("/auth/logout")
+def logout_user():
+    resp = success_response(message="Logged out successfully")
+    resp.delete_cookie(
+        key="token",
+        httponly=True,
+        secure=settings.COOKIE_SECURE,
+        samesite="strict",
+    )
+    return resp
+
+
+@router.post("/auth/change-password")
+def change_password(
+    payload: ChangePasswordRequest,
+    current_user: User = Depends(get_current_user),
+    db: Session = Depends(get_db),
+):
+    if not verify_password(payload.old_password, current_user.hashed_password):
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail="Current password is incorrect",
+        )
+
+    current_user.hashed_password = hash_password(payload.new_password)
+    db.commit()
+    return success_response(message="Password changed successfully")
 
 
 @router.get("/auth/me")
