@@ -1,0 +1,18 @@
+=== 1. REMOTE HEALTH CHECK ===
+{"success":true,"message":"System health status","data":{"status":"ok","hostname":"DESKTOP-1656DL6","server_ip":"10.246.114.106","database":true},"errors":null}
+
+=== 2. REMOTE WHOAMI CHECK (access_type: remote) ===
+{"success":true,"message":"Client network identity","data":{"client_ip":"10.246.114.75","server_ip":"10.246.114.106","access_type":"remote","server_hostname":"DESKTOP-1656DL6"},"errors":null}
+
+=== 3. POSTGRESQL PORT 5432 BLOCKED CHECK ===
+nc: connect to 10.246.114.106 port 5432 (tcp) timed out: Operation now in progress
+
+
+
+=== 4. SOCKET TEST 2: SERVER 127.0.0.1 REFUSES REMOTE CLIENT ===
+Timed out reaching 10.246.114.106:9000 (a firewall may be blocking port 9000).
+
+=== 5. SOCKET TEST 4: SERVER 0.0.0.0 ACCEPTS REMOTE CLIENT ===
+Connected from 172.25.179.101:40400 to 10.246.114.106:9000
+Server replied: REMOTE
+Connection is open. Run netstat now, then press Enter to close... 
