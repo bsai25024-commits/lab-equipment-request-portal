@@ -1,4 +1,4 @@
-﻿from fastapi import APIRouter, Depends, HTTPException, status
+from fastapi import APIRouter, Depends, HTTPException, status
 from sqlalchemy.orm import Session
 from app.config import settings
 from app.dependencies import get_current_user, get_db, require_admin
@@ -69,6 +69,7 @@ def login_user(
         httponly=True,
         secure=settings.COOKIE_SECURE,
         samesite="strict",
+        path="/",
         max_age=settings.ACCESS_TOKEN_EXPIRE_MINUTES * 60,
     )
     return resp
@@ -82,6 +83,7 @@ def logout_user():
         httponly=True,
         secure=settings.COOKIE_SECURE,
         samesite="strict",
+        path="/",
     )
     return resp
 
