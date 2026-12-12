@@ -12,15 +12,23 @@ const form = reactive({
   purpose: "",
 });
 
+const stockForm = reactive({
+  equipment_name: "",
+  total_quantity: 10,
+});
+
 const creating = ref(false);
+const updatingStock = ref(false);
 const formError = ref("");
 const formSuccess = ref("");
+const stockMessage = ref("");
 
 const requests = ref([]);
+const inventory = ref([]);
 const loadingList = ref(false);
 const listError = ref("");
 const searchQuery = ref("");
-const statusFilter = ref("ALL"); // 'ALL' | 'pending' | 'approved'
+const statusFilter = ref("ALL"); // 'ALL' | 'pending' | 'approved' | 'returned'
 const apiConnected = ref(true);
 
 const totalCount = computed(() => requests.value.length);
@@ -30,6 +38,30 @@ const pendingCount = computed(
 const approvedCount = computed(
   () => requests.value.filter((r) => (r.status || "").toLowerCase() === "approved").length
 );
+const returnedCount = computed(
+  () => requests.value.filter((r) => (r.status || "").toLowerCase() === "returned").length
+);
+
+// Gap-free chronological display numbering (#001, #002, #003...) even after deletions
+const displayIdMap = computed(() => {
+  const sorted = [...requests.value].sort((a, b) => a.id - b.id);
+  const map = {};
+  sorted.forEach((item, idx) => {
+    map[item.id] = idx + 1;
+  });
+  return map;
+});
+
+const selectedStockItem = computed(() => {
+  const q = form.equipment_name.trim().toLowerCase();
+  if (!q) return null;
+  return inventory.value.find((i) => i.equipment_name.toLowerCase() === q) || null;
+});
+
+const maxSelectableQty = computed(() => {
+  if (!selectedStockItem.value) return 10;
+  return Math.min(10, Math.max(selectedStockItem.value.available_quantity, 0));
+});
 
 const filteredRequests = computed(() => {
   return requests.value.filter((item) => {
@@ -45,12 +77,43 @@ const filteredRequests = computed(() => {
   });
 });
 
+function statusBadgeClass(status) {
+  const st = (status || "").toLowerCase();
+  if (st === "approved") return "status-approved";
+  if (st === "returned") return "status-returned";
+  if (st === "rejected") return "status-rejected";
+  return "status-pending";
+}
+
+function onEquipmentChange() {
+  if (maxSelectableQty.value > 0 && form.quantity > maxSelectableQty.value) {
+    form.quantity = maxSelectableQty.value;
+  } else if (form.quantity < 1) {
+    form.quantity = 1;
+  }
+}
+
+function clampQuantity() {
+  const cap = maxSelectableQty.value > 0 ? maxSelectableQty.value : 10;
+  if (form.quantity > cap) form.quantity = cap;
+  if (form.quantity < 1) form.quantity = 1;
+}
+
 async function checkHealth() {
   try {
     await apiRequest("/api/v1/health");
     apiConnected.value = true;
   } catch {
     apiConnected.value = false;
+  }
+}
+
+async function loadInventory() {
+  try {
+    const res = await apiRequest("/api/v1/requests/inventory");
+    inventory.value = res.data || [];
+  } catch {
+    // Ignore if unauthenticated
   }
 }
 
@@ -69,9 +132,14 @@ async function loadRequests() {
   }
 }
 
+async function refreshAll() {
+  await Promise.all([loadRequests(), loadInventory()]);
+}
+
 async function submitRequest() {
   formError.value = "";
   formSuccess.value = "";
+  clampQuantity();
   creating.value = true;
   try {
     const res = await apiRequest("/api/v1/requests", {
@@ -88,11 +156,34 @@ async function submitRequest() {
     form.equipment_name = "";
     form.quantity = 1;
     form.purpose = "";
-    await loadRequests();
+    await refreshAll();
   } catch (err) {
     formError.value = err.message;
   } finally {
     creating.value = false;
+  }
+}
+
+async function saveStockLimit() {
+  stockMessage.value = "";
+  listError.value = "";
+  updatingStock.value = true;
+  try {
+    const res = await apiRequest("/api/v1/requests/inventory", {
+      method: "PUT",
+      body: JSON.stringify({
+        equipment_name: stockForm.equipment_name,
+        total_quantity: Math.min(10, Math.max(1, Number(stockForm.total_quantity))),
+      }),
+    });
+    stockMessage.value = res.message || "Stock updated.";
+    stockForm.equipment_name = "";
+    stockForm.total_quantity = 10;
+    await loadInventory();
+  } catch (err) {
+    listError.value = err.message;
+  } finally {
+    updatingStock.value = false;
   }
 }
 
@@ -103,7 +194,7 @@ async function setStatus(id, newStatus) {
       method: "PATCH",
       body: JSON.stringify({ status: newStatus }),
     });
-    await loadRequests();
+    await refreshAll();
   } catch (err) {
     listError.value = err.message;
   }
@@ -115,7 +206,7 @@ async function removeRequest(id) {
     await apiRequest(`/api/v1/requests/${id}`, {
       method: "DELETE",
     });
-    await loadRequests();
+    await refreshAll();
   } catch (err) {
     listError.value = err.message;
   }
@@ -123,7 +214,7 @@ async function removeRequest(id) {
 
 onMounted(() => {
   checkHealth();
-  loadRequests();
+  refreshAll();
 });
 </script>
 
@@ -152,9 +243,9 @@ onMounted(() => {
       <div class="kpi-card kpi-approved">
         <div class="kpi-icon">✓</div>
         <div>
-          <div style="font-size: 0.8rem; color: #64748b">Approved Requests</div>
+          <div style="font-size: 0.8rem; color: #64748b">Currently Checked Out</div>
           <div style="font-size: 1.35rem; font-weight: 700">{{ approvedCount }}</div>
-          <div style="font-size: 0.75rem; color: #94a3b8">Ready for lab pickup</div>
+          <div style="font-size: 0.75rem; color: #94a3b8">{{ returnedCount }} returned</div>
         </div>
       </div>
 
@@ -170,10 +261,80 @@ onMounted(() => {
       </div>
     </section>
 
-    <!-- Two-Column Split Cards -->
-    <section class="split-layout">
-      <!-- Left Form Card -->
-      <div class="card-form">
+    <!-- Admin Live Equipment Stock Panel (Only visible to Admins) -->
+    <section
+      v-if="isAdmin"
+      class="card-table"
+      style="margin-bottom: 1.5rem; border-top: 4px solid #6366f1"
+    >
+      <div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 1rem">
+        <div>
+          <h3 style="margin: 0">Lab Equipment Stock Limits (Max 10 Units per Item)</h3>
+          <p style="margin: 0.2rem 0 0; font-size: 0.83rem; color: #64748b">
+            Counts both approved and pending requests so total active quantity never exceeds 10 at once.
+          </p>
+        </div>
+
+        <form @submit.prevent="saveStockLimit" style="display: flex; flex-wrap: wrap; gap: 0.5rem; align-items: center">
+          <input
+            v-model="stockForm.equipment_name"
+            class="search-input"
+            style="min-width: 190px"
+            placeholder="Add / update item name..."
+            required
+          />
+          <input
+            v-model.number="stockForm.total_quantity"
+            type="number"
+            min="1"
+            max="10"
+            class="search-input"
+            style="width: 90px; min-width: 90px"
+            required
+          />
+          <button type="submit" class="filter-pill active-all" :disabled="updatingStock">
+            {{ updatingStock ? "Saving..." : "+ Set Stock Limit" }}
+          </button>
+        </form>
+      </div>
+
+      <p v-if="stockMessage" style="color: #047857; font-size: 0.83rem; margin: 0.5rem 0 0">
+        {{ stockMessage }}
+      </p>
+
+      <div style="display: flex; flex-wrap: wrap; gap: 0.6rem; margin-top: 0.9rem">
+        <div
+          v-for="inv in inventory"
+          :key="inv.id"
+          style="
+            padding: 0.45rem 0.8rem;
+            border-radius: 10px;
+            background: #f8fafc;
+            border: 1px solid #e2e8f0;
+            font-size: 0.82rem;
+          "
+        >
+          <strong>{{ inv.equipment_name }}:</strong>
+          <span
+            :style="{
+              color: inv.available_quantity === 0 ? '#b91c1c' : '#047857',
+              fontWeight: '700',
+              marginLeft: '0.35rem',
+            }"
+          >
+            {{ inv.available_quantity }} / {{ inv.total_quantity }} available
+          </span>
+        </div>
+      </div>
+    </section>
+
+    <!-- Main Content: Two-Column for Students, Single Full-Width Column for Admins -->
+    <section
+      class="split-layout"
+      :style="isAdmin ? { gridTemplateColumns: '1fr' } : {}"
+    >
+      <!-- Left Form Card (Students Only — hidden for Admins) -->
+      <div v-if="!isAdmin" class="card-form">
         <h2 style="margin: 0 0 0.25rem">New Equipment Request</h2>
         <span class="badge-fernet">🔒 Fernet Encrypted (AES-256)</span>
 
@@ -189,26 +350,58 @@ onMounted(() => {
             <label>Student Roll Number / ID</label>
             <input v-model="form.student_id" class="form-input" placeholder="BSAI25024" required />
           </div>
+
           <div class="form-group">
-            <label>Equipment Name</label>
-            <input
+            <label>Equipment Name (Click to Choose)</label>
+            <select
               v-model="form.equipment_name"
               class="form-input"
-              placeholder="Cisco 2960 Switch / Oscilloscope"
+              style="cursor: pointer; background-color: #ffffff"
+              @change="onEquipmentChange"
               required
-            />
+            >
+              <option value="" disabled>-- Click to select available equipment --</option>
+              <option
+                v-for="inv in inventory"
+                :key="inv.id"
+                :value="inv.equipment_name"
+                :disabled="inv.available_quantity === 0"
+              >
+                {{ inv.equipment_name }} —
+                {{
+                  inv.available_quantity === 0
+                    ? "Out of stock (0/" + inv.total_quantity + ")"
+                    : inv.available_quantity + " of " + inv.total_quantity + " available"
+                }}
+              </option>
+            </select>
+            <small
+              v-if="selectedStockItem"
+              :style="{
+                display: 'block',
+                marginTop: '0.35rem',
+                fontWeight: '600',
+                color: selectedStockItem.available_quantity === 0 ? '#b91c1c' : '#047857',
+              }"
+            >
+              Available right now: {{ selectedStockItem.available_quantity }} of {{ selectedStockItem.total_quantity }} unit(s)
+            </small>
           </div>
+
           <div class="form-group">
-            <label>Quantity (1–50)</label>
+            <label>Quantity (Max {{ maxSelectableQty }} available)</label>
             <input
               v-model.number="form.quantity"
               type="number"
               min="1"
-              max="50"
+              :max="maxSelectableQty > 0 ? maxSelectableQty : 10"
               class="form-input"
+              @input="clampQuantity"
+              @change="clampQuantity"
               required
             />
           </div>
+
           <div class="form-group">
             <label>Lab Purpose &amp; Course Details</label>
             <textarea
@@ -219,22 +412,31 @@ onMounted(() => {
               required
             ></textarea>
           </div>
-          <button type="submit" class="btn-submit-gradient" :disabled="creating">
+
+          <button
+            type="submit"
+            class="btn-submit-gradient"
+            :disabled="creating || (selectedStockItem && selectedStockItem.available_quantity === 0)"
+          >
             {{ creating ? "Submitting..." : "Submit Request" }}
           </button>
         </form>
       </div>
 
-      <!-- Right Table Card -->
+      <!-- Right / Full-Width Table Card -->
       <div class="card-table">
         <div style="display: flex; justify-content: space-between; align-items: center">
           <div>
-            <h2 style="margin: 0">{{ isAdmin ? "All Equipment Requests" : "My Equipment Requests" }}</h2>
+            <h2 style="margin: 0">{{ isAdmin ? "Admin Approval & Return Queue" : "My Equipment Requests" }}</h2>
             <p style="margin: 0.2rem 0 0; font-size: 0.85rem; color: #64748b">
-              Live records fetched from PostgreSQL via FastAPI
+              {{
+                isAdmin
+                  ? "Approve, reject, or confirm returned equipment to release inventory"
+                  : "Cancel pending requests or click Return Equipment once finished"
+              }}
             </p>
           </div>
-          <button type="button" class="filter-pill" @click="loadRequests">
+          <button type="button" class="filter-pill" @click="refreshAll">
             {{ loadingList ? "Loading..." : "↻ Refresh" }}
           </button>
         </div>
@@ -273,6 +475,14 @@ onMounted(() => {
           >
             Approved ({{ approvedCount }})
           </button>
+          <button
+            type="button"
+            class="filter-pill"
+            :class="{ 'active-all': statusFilter === 'returned' }"
+            @click="statusFilter = 'returned'"
+          >
+            Returned ({{ returnedCount }})
+          </button>
         </div>
 
         <table class="requests-table">
@@ -290,7 +500,7 @@ onMounted(() => {
           </thead>
           <tbody>
             <tr v-for="item in filteredRequests" :key="item.id">
-              <td><span class="id-pill">#{{ String(item.id).padStart(3, "0") }}</span></td>
+              <td><span class="id-pill">#{{ String(displayIdMap[item.id] || item.id).padStart(3, "0") }}</span></td>
               <td><strong>{{ item.equipment_name }}</strong></td>
               <td>{{ item.quantity }}</td>
               <td><code>{{ item.student_id }}</code></td>
@@ -300,20 +510,14 @@ onMounted(() => {
               </td>
               <td>{{ item.purpose }}</td>
               <td>
-                <span
-                  :class="
-                    (item.status || '').toLowerCase() === 'approved'
-                      ? 'status-approved'
-                      : 'status-pending'
-                  "
-                >
+                <span :class="statusBadgeClass(item.status)">
                   ● {{ item.status }}
                 </span>
               </td>
               <td>
                 <template v-if="isAdmin">
                   <button
-                    v-if="item.status !== 'approved'"
+                    v-if="item.status !== 'approved' && item.status !== 'returned'"
                     type="button"
                     class="filter-pill active-approved"
                     @click="setStatus(item.id, 'approved')"
@@ -321,7 +525,7 @@ onMounted(() => {
                     Approve
                   </button>
                   <button
-                    v-if="item.status !== 'rejected'"
+                    v-if="item.status === 'pending'"
                     type="button"
                     class="filter-pill active-pending"
                     @click="setStatus(item.id, 'rejected')"
@@ -331,10 +535,10 @@ onMounted(() => {
                   <button
                     v-if="item.status === 'approved'"
                     type="button"
-                    class="filter-pill"
+                    class="btn-return"
                     @click="setStatus(item.id, 'returned')"
                   >
-                    Returned
+                    Mark Returned
                   </button>
                   <button
                     type="button"
@@ -353,7 +557,15 @@ onMounted(() => {
                   >
                     Cancel
                   </button>
-                  <span v-else class="badge-locked">🔒 Locked</span>
+                  <button
+                    v-else-if="item.status === 'approved'"
+                    type="button"
+                    class="btn-return"
+                    @click="setStatus(item.id, 'returned')"
+                  >
+                    Return Equipment
+                  </button>
+                  <span v-else class="badge-locked">✓ Completed</span>
                 </template>
               </td>
             </tr>

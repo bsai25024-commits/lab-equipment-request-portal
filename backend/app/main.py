@@ -4,6 +4,8 @@ from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.middleware.cors import CORSMiddleware
 from starlette.exceptions import HTTPException as StarletteHTTPException
+from app import models  # noqa: F401
+from app.database import Base, engine
 from app.responses import error_response, success_response
 from app.routers import auth, requests, system
 
@@ -12,6 +14,8 @@ logging.basicConfig(
     format="%(asctime)s | %(levelname)s | %(message)s",
 )
 logger = logging.getLogger("lab_portal")
+
+Base.metadata.create_all(bind=engine)
 
 app = FastAPI(
     title="Lab Equipment Request Portal",
