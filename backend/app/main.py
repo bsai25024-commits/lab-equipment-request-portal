@@ -1,4 +1,4 @@
-﻿import logging
+import logging
 import time
 from fastapi import FastAPI, Request
 from fastapi.exceptions import RequestValidationError
@@ -15,7 +15,7 @@ logger = logging.getLogger("lab_portal")
 
 app = FastAPI(
     title="Lab Equipment Request Portal",
-    version="1.0.0",
+    version="2.0.0",
 )
 
 app.add_middleware(
@@ -31,15 +31,19 @@ app.add_middleware(
 async def log_requests(request: Request, call_next):
     start_time = time.perf_counter()
     client_ip = request.client.host if request.client else "unknown"
+    x_real_ip = request.headers.get("x-real-ip", "-")
+    x_forwarded_for = request.headers.get("x-forwarded-for", "-")
     response = await call_next(request)
     duration_ms = (time.perf_counter() - start_time) * 1000
     logger.info(
-        "%s %s -> %d (%.2fms) | client=%s",
+        "%s %s -> %d (%.2fms) | client=%s | x-real-ip=%s | x-forwarded-for=%s",
         request.method,
         request.url.path,
         response.status_code,
         duration_ms,
         client_ip,
+        x_real_ip,
+        x_forwarded_for,
     )
     return response
 
