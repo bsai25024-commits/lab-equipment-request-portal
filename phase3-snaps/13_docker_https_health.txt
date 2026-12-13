@@ -1,0 +1,33 @@
+﻿curl.exe : *   Trying 192.168.24.30:443...
+At line:4 char:1
++ curl.exe -vk "https://192.168.24.30/api/v1/health" 2>&1 | Out-File -E ...
++ ~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~~
+    + CategoryInfo          : NotSpecified: (*   Trying 192.168.24.30:443...:String) [], RemoteException
+    + FullyQualifiedErrorId : NativeCommandError
+ 
+* schannel: disabled automatic use of client certificate
+* schannel: using IP address, SNI is not supported by OS.
+* ALPN: curl offers http/1.1
+* ALPN: server accepted http/1.1
+* Established connection to 192.168.24.30 (192.168.24.30 port 443) from 192.168.24.1 port 60668 
+  % Total    % Received % Xferd  Average Speed  Time    Time    Time   Current
+                                 Dload  Upload  Total   Spent   Left   Speed
+
+  0      0   0      0   0      0      0      0                              0* using HTTP/1.x
+> GET /api/v1/health HTTP/1.1
+
+> Host: 192.168.24.30
+
+> User-Agent: curl/8.23.0
+
+> Accept: */*
+
+> 
+
+* Request completely sent off
+* schannel: remote party requests renegotiation
+* schannel: renegotiating SSL/TLS connection
+* schannel: SSL/TLS connection renegotiated
+* schannel: remote party requests renegotiation
+* schannel: renegotiating SSL/TLS connection
+* schannel: SSL/TLS connection renegotiated

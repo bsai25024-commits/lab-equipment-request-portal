@@ -1,0 +1,82 @@
+﻿NAME      IMAGE                                                                     COMMAND                  SERVICE   CREATED         STATUS                   PORTS
+lab-api   sha256:858b3c67cf1593a9c96d9c8241505c20d46da93f53128e679d25ab0e1d466202   "gunicorn app.main:aΓÇª"   api       8 minutes ago   Up 8 minutes             8000/tcp
+lab-db    postgres:16                                                               "docker-entrypoint.sΓÇª"   db        8 minutes ago   Up 8 minutes (healthy)   5432/tcp
+lab-web   lab-equipment-request-portal-web                                          "/docker-entrypoint.ΓÇª"   web       3 minutes ago   Up 3 minutes             80/tcp, 0.0.0.0:443->443/tcp, [::]:443->443/tcp
+---
+NETWORK ID     NAME      DRIVER    SCOPE
+c4135290000d   bridge    bridge    local
+73aa2d0ee149   host      host      local
+ec1d96612133   lab-net   bridge    local
+267b94dc34d2   none      null      local
+---
+[
+    {
+        "Name": "lab-net",
+        "Id": "ec1d966121339b3397a6908e26cc6ab01b638e2cc49effb68691a407e3e7fb63",
+        "Created": "2026-12-13T17:39:43.638661475Z",
+        "Scope": "local",
+        "Driver": "bridge",
+        "EnableIPv4": true,
+        "EnableIPv6": false,
+        "IPAM": {
+            "Driver": "default",
+            "Options": null,
+            "Config": [
+                {
+                    "Subnet": "172.18.0.0/16",
+                    "Gateway": "172.18.0.1"
+                }
+            ]
+        },
+        "Internal": false,
+        "Attachable": false,
+        "Ingress": false,
+        "ConfigFrom": {
+            "Network": ""
+        },
+        "ConfigOnly": false,
+        "Options": {},
+        "Labels": {
+            "com.docker.compose.config-hash": "85150ef5f61f5979e8b769daeecbff35ffdc4cdd13e58bfb7644cbf7f9b75837",
+            "com.docker.compose.network": "lab-net",
+            "com.docker.compose.project": "lab-equipment-request-portal",
+            "com.docker.compose.version": "5.8.1"
+        },
+        "Containers": {
+            "0fad6eaf441f07b87d2a0619edaa0ddb4a5271bc35900d25dfaf4ce9d811bf59": {
+                "Name": "lab-api",
+                "EndpointID": "1c62610e7ef1d10156dd99ae3d2c8d24dfe97d17f3b1a143ea9a90833800f3a2",
+                "MacAddress": "fa:38:e0:8b:e2:d4",
+                "IPv4Address": "172.18.0.3/16",
+                "IPv6Address": ""
+            },
+            "8eb8ad2f73a009ff76fa9931c9c0c7981e24b7a193e711a9df50f11c6f921b24": {
+                "Name": "lab-web",
+                "EndpointID": "3e2e030ed309c37a6ebcdc037996654dd7155eddeff03eb98af3894bcdaca3c8",
+                "MacAddress": "ba:15:0c:a6:b7:cf",
+                "IPv4Address": "172.18.0.4/16",
+                "IPv6Address": ""
+            },
+            "fe2b7f38f1a73e2921b18f01fc539e180ae035334165483d6d44b92cb1bceede": {
+                "Name": "lab-db",
+                "EndpointID": "71d7d8c3f161d510746419c732500f48625480c45a7708dac4425683cfd7aca0",
+                "MacAddress": "9a:0f:84:31:65:2e",
+                "IPv4Address": "172.18.0.2/16",
+                "IPv6Address": ""
+            }
+        },
+        "Status": {
+            "IPAM": {
+                "Subnets": {
+                    "172.18.0.0/16": {
+                        "IPsInUse": 6,
+                        "DynamicIPsAvailable": 65530
+                    }
+                }
+            }
+        }
+    }
+]
+---
+172.18.0.3      api
+172.18.0.2      db

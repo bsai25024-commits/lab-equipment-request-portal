@@ -1,0 +1,57 @@
+﻿=== STAGE 3: 6-FAULT BREAK-AND-FIX DIAGNOSTIC LOG ===
+
+--- FAULT 1: VM2 UFW Blocking 8000/tcp from VM1 ---
+Symptom (curl --max-time 4 https://192.168.24.10/api/v1/health):
+HTTP_STATUS:000 (Connection timed out)
+Diagnostic (VM1 nginx error.log + VM2 ufw status):
+2026/12/13 18:04:42 [error] 5328#5328: *113 upstream timed out (110: Connection timed out) while connecting to upstream, client: 192.168.24.1, server: bsai25024-web, request: "GET /api/v1/health HTTP/1.1", upstream: "http://192.168.24.20:8000/api/v1/health", host: "192.168.24.10"
+Status: active
+[ 1] 22/tcp                     ALLOW IN    192.168.24.1
+Fix & Recovery (ufw allow from 192.168.24.10 to any port 8000 proto tcp):
+{"success":true,"message":"System health status","data":{"status":"ok","hostname":"bsai25024-api","server_ip":"192.168.24.20","database":true},"errors":null}
+HTTP_STATUS:200
+
+--- FAULT 2: VM1 /etc/hosts Misconfigured (192.168.24.99) ---
+Symptom & Diagnostic (getent hosts api.lab.local + curl):
+192.168.24.99   api.lab.local
+<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center></body></html>
+HTTP_STATUS:502
+Fix & Recovery (restored 192.168.24.20 api.lab.local & restarted nginx):
+{"success":true,"message":"System health status","data":{"status":"ok","hostname":"bsai25024-api","server_ip":"192.168.24.20","database":true},"errors":null}
+HTTP_STATUS:200
+
+--- FAULT 3: Wrong proxy_pass Upstream Port (8001) on VM1 ---
+Symptom & Diagnostic (504/502 + upstream failure in nginx error.log):
+<html><head><title>504 Gateway Time-out</title></head><body><center><h1>504 Gateway Time-out</h1></center></body></html>
+HTTP_STATUS:504
+2026/12/13 18:19:57 [error] 6504#6504: *1 upstream timed out (110: Connection timed out) while connecting to upstream, client: 192.168.24.1, server: bsai25024-web, request: "GET /api/v1/health HTTP/1.1", upstream: "http://192.168.24.20:8001/api/v1/health", host: "192.168.24.10"
+Fix & Recovery (restored proxy_pass http://192.168.24.20:8000 & restarted nginx):
+{"success":true,"message":"System health status","data":{"status":"ok","hostname":"bsai25024-api","server_ip":"192.168.24.20","database":true},"errors":null}
+HTTP_STATUS:200
+
+--- FAULT 4: COOKIE_SECURE=false Over HTTPS ---
+Symptom (Set-Cookie missing Secure flag):
+set-cookie: token=<JWT>; HttpOnly; Max-Age=3600; Path=/; SameSite=strict
+Fix & Recovery (COOKIE_SECURE=true restored & lab-api restarted):
+set-cookie: token=<JWT>; HttpOnly; Max-Age=3600; Path=/; SameSite=strict; Secure
+
+--- FAULT 5: Docker Network Disconnection (lab-api detached from lab-net) ---
+Symptom & Diagnostic (502 + getent hosts api fails inside lab-web):
+<html><head><title>502 Bad Gateway</title></head><body><center><h1>502 Bad Gateway</h1></center></body></html>
+HTTP_STATUS:502
+DNS resolution failed: api not on lab-net
+Fix & Recovery (docker network connect lab-net lab-api):
+{"success":true,"message":"System health status","data":{"status":"ok","hostname":"0fad6eaf441f","server_ip":"127.0.0.1","database":true},"errors":null}
+HTTP_STATUS:200
+
+--- FAULT 6: Docker Port Publishing / NAT Breakage on VM3 ---
+Symptom & Diagnostic (Connection refused on 192.168.24.30:443 + empty DOCKER DNAT):
+HTTP_STATUS:000 (Failed to connect to 192.168.24.30 port 443)
+Chain DOCKER (2 references)
+ pkts bytes target     prot opt in     out     source               destination
+Fix & Recovery (docker compose up -d web restores DNAT & HTTPS):
+Chain DOCKER (2 references)
+ pkts bytes target     prot opt in     out     source               destination
+    0     0 DNAT       6    --  !br-ec1d96612133 *       0.0.0.0/0            0.0.0.0/0            tcp dpt:443 to:172.18.0.4:443
+{"success":true,"message":"System health status","data":{"status":"ok","hostname":"0fad6eaf441f","server_ip":"127.0.0.1","database":true},"errors":null}
+HTTP_STATUS:200
