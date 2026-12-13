@@ -25,3 +25,6 @@ __pycache__/
 *.pyc
 *.tar.gz
 *.bak
+docker/ssl/
+*.key
+*.crt
